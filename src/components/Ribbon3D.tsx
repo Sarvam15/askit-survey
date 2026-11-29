@@ -38,7 +38,7 @@ export function Ribbon3D() {
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       aria-hidden="true"
-      className="pointer-events-auto absolute inset-x-[-10%] top-1/2 z-0 flex h-44 -translate-y-1/2 items-center justify-center overflow-visible sm:h-52"
+      className="pointer-events-auto absolute inset-x-[-10%] top-32 z-0 flex h-36 items-center justify-center overflow-visible sm:top-36 sm:h-44 lg:top-1/2 lg:h-52 lg:-translate-y-1/2"
       style={{ perspective: '1000px' }}
     >
       <div

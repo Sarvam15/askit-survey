@@ -18,11 +18,11 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           className="group flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg px-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#082a1c]"
         >
           <AskITLogo className="h-9 w-9 transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3" />
-          <div>
+          <div className="min-w-0">
             <span className="block text-base font-bold tracking-tight text-[#082a1c]">
               AskIT
             </span>
-            <span className="block font-mono text-[10px] uppercase tracking-wider text-[#082a1c]/60">
+            <span className="block whitespace-nowrap font-mono text-[10px] uppercase tracking-wider text-[#082a1c]/60">
               AI &amp; Privacy
             </span>
           </div>

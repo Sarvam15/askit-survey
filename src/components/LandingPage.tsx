@@ -61,15 +61,15 @@ export function LandingPage({
           <Particles count={40} color="rgba(205, 255, 140, 0.35)" />
         </div>
 
-        {/* Half-bleed Interactive Signal Orb on the right edge */}
-        <div className="pointer-events-auto absolute top-1/2 right-[-175px] z-10 w-[350px] -translate-y-1/2 sm:right-[-260px] sm:w-[520px] lg:right-[-350px] lg:w-[740px]">
+        {/* Half-bleed Interactive Signal Orb on the right edge (subtle opacity on mobile so text & buttons stay crisp) */}
+        <div className="pointer-events-auto absolute top-1/2 right-[-200px] z-0 w-[340px] -translate-y-1/2 opacity-45 sm:right-[-260px] sm:w-[500px] sm:opacity-75 lg:right-[-350px] lg:z-10 lg:w-[740px] lg:opacity-100">
           <InteractiveSignalOrb />
         </div>
 
-        <div className="relative z-20 mx-auto w-full max-w-7xl px-5 py-12 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-start gap-6 lg:flex-row lg:items-center lg:gap-4">
+        <div className="relative z-20 mx-auto w-full max-w-7xl px-5 py-10 sm:px-6 sm:py-12 lg:px-8">
+          <div className="flex flex-col items-start gap-8 lg:flex-row lg:items-center lg:gap-4">
             {/* Left-aligned main text (no question mark) */}
-            <div className="max-w-xl pr-12 sm:pr-20 lg:pr-0">
+            <div className="w-full max-w-xl">
               <motion.p
                 initial={{ opacity: 0, y: 10 }}
                 animate={entranceReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
@@ -90,7 +90,7 @@ export function LandingPage({
               <motion.p
                 initial={{ opacity: 0, y: 12 }}
                 animate={entranceReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
-                transition={{ delay: entranceReady ? 0.28 : 0, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ delay: entranceReady ? 0.12 : 0, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
                 className="mt-5 max-w-md text-base leading-relaxed text-white/75 sm:text-lg"
               >
                 {totalQuestions} straightforward questions, about {estimatedMinutes} minutes. Share
@@ -100,7 +100,7 @@ export function LandingPage({
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={entranceReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
-                transition={{ delay: entranceReady ? 0.38 : 0, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ delay: entranceReady ? 0.2 : 0, duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
                 className="mt-8 flex flex-wrap items-center gap-3 sm:gap-4"
               >
                 <UiverseGlowButton onClick={onEnterSurvey} variant="lime">

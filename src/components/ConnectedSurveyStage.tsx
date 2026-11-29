@@ -426,23 +426,23 @@ export function ConnectedSurveyStage({ config }: ConnectedSurveyStageProps) {
           </h1>
         </div>
 
-        {/* Larger Floating Bottom-Right Progress Bar (padded page ensures zero card overlap) */}
+        {/* Responsive Floating Bottom-Right Progress Bar */}
         <div
           data-testid="floating-progress-bar"
-          className="glass-panel group fixed right-4 bottom-4 z-40 flex items-center gap-4 rounded-2xl border border-[#082a1c]/20 px-5 py-3.5 shadow-[0_14px_38px_-8px_rgba(8,42,28,0.25)] transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:scale-[1.03] hover:border-[#082a1c]/40 hover:shadow-[0_20px_44px_-8px_rgba(8,42,28,0.34)] sm:right-6 sm:bottom-6"
+          className="glass-panel group fixed right-3 bottom-3 z-40 flex items-center gap-2.5 rounded-full border border-[#082a1c]/20 px-3.5 py-2 shadow-[0_14px_38px_-8px_rgba(8,42,28,0.25)] transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:scale-[1.03] hover:border-[#082a1c]/40 hover:shadow-[0_20px_44px_-8px_rgba(8,42,28,0.34)] sm:right-6 sm:bottom-6 sm:gap-4 sm:rounded-2xl sm:px-5 sm:py-3.5"
         >
-          <div className="font-mono text-sm uppercase tracking-wider text-[#082a1c]/80 tabular-nums">
+          <div className="font-mono text-xs uppercase tracking-wider text-[#082a1c]/80 tabular-nums sm:text-sm">
             <strong className="text-[#082a1c]">
               {answeredCount}/{totalQuestions}
             </strong>
           </div>
-          <div className="relative h-3.5 w-36 overflow-hidden rounded-full bg-[#082a1c]/12 sm:w-52">
+          <div className="relative h-2.5 w-20 overflow-hidden rounded-full bg-[#082a1c]/12 sm:h-3.5 sm:w-44 md:w-52">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#082a1c] via-[#16a34a] to-[#4ade80] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <span className="rounded-lg bg-[#cdff8c] px-3 py-1 font-mono text-sm font-bold text-[#082a1c] tabular-nums transition-transform duration-300 group-hover:scale-105">
+          <span className="rounded-full bg-[#cdff8c] px-2.5 py-0.5 font-mono text-xs font-bold text-[#082a1c] tabular-nums transition-transform duration-300 group-hover:scale-105 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm">
             {progressPercent}%
           </span>
         </div>
