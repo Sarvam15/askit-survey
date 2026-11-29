@@ -1,0 +1,15 @@
+node_modules
+dist
+data
+.env
+.env.local
+.gravitas
+.playwright-cli
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.DS_Store
+coverage
+playwright-report
+test-results
+.vercel

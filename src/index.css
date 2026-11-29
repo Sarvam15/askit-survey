@@ -1,0 +1,258 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-forest: #082a1c;
+  --color-forest-soft: #0f3d29;
+  --color-forest-muted: #184e36;
+  --color-lime-electric: #cdff8c;
+  --color-lime-soft: #e6ffc2;
+  --color-surface: #ffffff;
+  --color-ground: #f8faf7;
+  --color-ground-alt: #eef3ec;
+}
+
+:root {
+  --forest: #082a1c;
+  --forest-soft: #0f3d29;
+  --lime: #cdff8c;
+  --surface: #ffffff;
+  --ground: #f8faf7;
+  --border-hairline: rgba(8, 42, 28, 0.11);
+  --shadow-soft: 0 8px 30px -12px rgba(8, 42, 28, 0.08);
+  --shadow-glow: 0 0 40px rgba(205, 255, 140, 0.28);
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+
+body {
+  background-color: var(--ground);
+  color: var(--forest);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle dot/chip background grid inspired by LegacyBridge */
+.bg-dot-grid {
+  background-image: radial-gradient(rgba(8, 42, 28, 0.12) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.bg-dot-grid-dark {
+  background-image: radial-gradient(rgba(205, 255, 140, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Subtle low-opacity micro-pattern for dark CTA & Submit cards */
+.bg-micro-pattern-dark {
+  background-image:
+    radial-gradient(rgba(205, 255, 140, 0.09) 1px, transparent 1px),
+    linear-gradient(to right, rgba(205, 255, 140, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(205, 255, 140, 0.035) 1px, transparent 1px);
+  background-size: 18px 18px, 54px 54px, 54px 54px;
+}
+
+/* Glassy UI translucent surface */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(8, 42, 28, 0.1);
+}
+
+.glass-panel-dark {
+  background: rgba(8, 42, 28, 0.84);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(205, 255, 140, 0.16);
+}
+
+/* LegacyBridge-inspired hover clip-path wipe button */
+.btn-wipe {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.btn-wipe::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--lime);
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-wipe:hover::before,
+.btn-wipe:focus-visible::before {
+  clip-path: inset(0 0 0 0);
+}
+
+.btn-wipe:hover {
+  color: var(--forest);
+  box-shadow: 0 10px 28px -8px rgba(205, 255, 140, 0.55);
+}
+
+.btn-wipe:active {
+  transform: scale(0.97);
+}
+
+/* Secondary wipe on light surfaces */
+.btn-wipe-dark {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease;
+}
+
+.btn-wipe-dark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--forest);
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-wipe-dark:hover::before,
+.btn-wipe-dark:focus-visible::before {
+  clip-path: inset(0 0 0 0);
+}
+
+.btn-wipe-dark:hover {
+  color: #ffffff;
+}
+
+.btn-wipe-dark:active {
+  transform: scale(0.97);
+}
+
+/* Journey active card halo */
+.journey-card {
+  transition:
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 360ms ease,
+    border-color 280ms ease,
+    opacity 280ms ease;
+}
+
+.journey-card.is-active {
+  border-color: rgba(8, 42, 28, 0.35);
+  box-shadow:
+    0 16px 40px -16px rgba(8, 42, 28, 0.14),
+    0 0 40px rgba(205, 255, 140, 0.25);
+}
+
+.journey-card.is-completed {
+  border-color: rgba(8, 42, 28, 0.22);
+}
+
+/* Concentric pulsing marker rings */
+@keyframes markerPulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+}
+
+.journey-marker-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: markerPulse 2.6s ease-in-out infinite;
+}
+
+/* ShinyText sweep */
+@keyframes shinySweep {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+/* 3D Ribbon continuous rolling text */
+@keyframes ribbonRoll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-33.333%);
+  }
+}
+
+.ribbon-marquee {
+  animation: ribbonRoll 22s linear infinite;
+}
+
+.ribbon-marquee:hover {
+  animation-play-state: paused;
+}
+
+.shiny-text {
+  background: linear-gradient(
+    110deg,
+    currentColor 35%,
+    #cdff8c 50%,
+    currentColor 65%
+  );
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: shinySweep 4.5s linear infinite;
+}
+
+/* CPU Throttling: pause looping animations when section is offscreen */
+.is-offscreen *,
+.is-offscreen .journey-marker-ring,
+.is-offscreen .shiny-text {
+  animation-play-state: paused !important;
+}
+
+/* Accessibility: Reduced Transparency */
+@media (prefers-reduced-transparency: reduce) {
+  .glass-panel {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-panel-dark {
+    background: #082a1c;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Accessibility: Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
