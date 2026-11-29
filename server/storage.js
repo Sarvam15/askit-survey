@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js';
-import { createDatabase } from './db.js';
 
 export function createSqliteStore(db) {
   return {
@@ -368,7 +367,7 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
   };
 }
 
-export function resolveStore({ db, env = process.env } = {}) {
+export async function resolveStore({ db, env = process.env } = {}) {
   if (db) {
     return createSqliteStore(db);
   }
@@ -378,5 +377,11 @@ export function resolveStore({ db, env = process.env } = {}) {
       serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
     });
   }
+  if (env.VERCEL) {
+    throw new Error(
+      'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables on Vercel.'
+    );
+  }
+  const { createDatabase } = await import('./db.js');
   return createSqliteStore(createDatabase(env.DB_PATH));
 }

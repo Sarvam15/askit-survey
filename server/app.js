@@ -29,7 +29,13 @@ export function createApp({
   sessionSecret = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   nowFn = () => Date.now(),
 } = {}) {
-  const store = providedStore || resolveStore({ db });
+  let storePromise = providedStore ? Promise.resolve(providedStore) : null;
+  const getStore = () => {
+    if (!storePromise) {
+      storePromise = resolveStore({ db });
+    }
+    return storePromise;
+  };
   const app = express();
   app.use(express.json({ limit: '100kb' }));
 
@@ -46,17 +52,27 @@ export function createApp({
     next();
   };
 
-  app.get('/api/health', (_req, res) => {
-    res.json({
-      ok: true,
-      storage: store.kind,
-      timestamp: new Date(nowFn()).toISOString(),
-    });
+  app.get('/api/health', async (_req, res) => {
+    try {
+      const store = await getStore();
+      res.json({
+        ok: true,
+        storage: store.kind,
+        timestamp: new Date(nowFn()).toISOString(),
+      });
+    } catch (err) {
+      res.status(503).json({
+        ok: false,
+        error: err?.message || 'Storage not configured.',
+        timestamp: new Date(nowFn()).toISOString(),
+      });
+    }
   });
 
   // Check if device already has an active submission (never reveals past answers)
   app.get('/api/survey/status', async (req, res, next) => {
     try {
+      const store = await getStore();
       const deviceId = typeof req.query.deviceId === 'string' ? req.query.deviceId.trim() : '';
       if (!deviceId) {
         return res.json({ alreadySubmitted: false });
@@ -71,6 +87,7 @@ export function createApp({
   // Submit survey response with strict roll number & device uniqueness
   app.post('/api/survey/submit', async (req, res, next) => {
     try {
+      const store = await getStore();
       const { surveyId, rollNumber, respondentName, deviceId, answers, completionTimeMs } =
         req.body || {};
 
@@ -147,6 +164,7 @@ export function createApp({
   // Owner Auth Status (includes server-side lockout timer)
   app.get('/api/admin/auth/status', async (req, res, next) => {
     try {
+      const store = await getStore();
       const now = nowFn();
       const authState = await store.getAuthState(now);
       const locked = Boolean(authState.lockedUntil && authState.lockedUntil > now);
@@ -171,6 +189,7 @@ export function createApp({
   // Owner Login: 5 attempts, 45-minute lockout on 5th failed attempt
   app.post('/api/admin/auth/login', async (req, res, next) => {
     try {
+      const store = await getStore();
       const now = nowFn();
       const authState = await store.getAuthState(now);
 
@@ -253,6 +272,7 @@ export function createApp({
   // Owner Analytics & Submissions
   app.get('/api/admin/analytics', requireOwner, async (_req, res, next) => {
     try {
+      const store = await getStore();
       const submissions = await store.listSubmissions();
       const activeSubmissions = submissions.filter((s) => s.status === 'active');
       const revokedSubmissions = submissions.filter((s) => s.status === 'revoked');
@@ -304,6 +324,7 @@ export function createApp({
   // Revoke a submission
   app.post('/api/admin/submissions/:id/revoke', requireOwner, async (req, res, next) => {
     try {
+      const store = await getStore();
       const { id } = req.params;
       const reason =
         typeof req.body?.reason === 'string' && req.body.reason.trim()
@@ -336,6 +357,7 @@ export function createApp({
   // Restore a revoked submission
   app.post('/api/admin/submissions/:id/restore', requireOwner, async (req, res, next) => {
     try {
+      const store = await getStore();
       const { id } = req.params;
       const sub = await store.getSubmissionById(id);
 
@@ -380,6 +402,7 @@ export function createApp({
   // Export CSV
   app.get('/api/admin/export.csv', requireOwner, async (_req, res, next) => {
     try {
+      const store = await getStore();
       const submissions = await store.listSubmissions();
 
       const header = [
