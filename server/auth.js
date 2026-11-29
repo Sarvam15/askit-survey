@@ -25,8 +25,14 @@ export function resolveOwnerPasscodeHash(env = process.env) {
   if (env.OWNER_PASSCODE_HASH && env.OWNER_PASSCODE_HASH.startsWith('scrypt$')) {
     return env.OWNER_PASSCODE_HASH;
   }
-  const fallbackPasscode = env.OWNER_PASSCODE || 'survey-owner-2026';
-  return hashPasscode(fallbackPasscode);
+  if (env.OWNER_PASSCODE) {
+    return hashPasscode(env.OWNER_PASSCODE);
+  }
+  if (env.NODE_ENV === 'production' || env.VERCEL) {
+    // Never fall back to a publicly visible default passcode in production
+    return hashPasscode(crypto.randomBytes(32).toString('hex'));
+  }
+  return hashPasscode('survey-owner-2026');
 }
 
 export function signSessionToken(secret, now = Date.now()) {

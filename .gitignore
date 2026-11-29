@@ -1,15 +1,33 @@
+# Dependencies & builds
 node_modules
 dist
-data
+tsconfig.tsbuildinfo
+
+# Environment variables & secrets
 .env
-.env.local
-.gravitas
-.playwright-cli
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+
+# Local databases & user data
+data
+*.db
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-.DS_Store
+
+# Platform & tooling caches
+.vercel
+.gravitas
+.playwright-cli
 coverage
 playwright-report
 test-results
-.vercel
+*.log
+.DS_Store
