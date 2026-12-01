@@ -145,5 +145,16 @@ describe('Survey API & Security Integration', () => {
     expect(csvRes.status).toBe(200);
     expect(csvRes.text).toContain('roll_number');
     expect(csvRes.text).toContain('CS26B099');
+
+    // Edit the active submission's name & answers
+    const editRes = await request(app)
+      .patch(`/api/admin/submissions/${resubmitRes.body.id}`)
+      .set('Cookie', cookie)
+      .send({
+        respondentName: 'Diya Updated',
+        answers: { q1_ai_frequency: 'multiple_daily' },
+      });
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.respondentName).toBe('Diya Updated');
   });
 });

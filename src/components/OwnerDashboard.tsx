@@ -26,6 +26,10 @@ import {
   ShieldCheck,
   AlertTriangle,
   TrendingUp,
+  Pencil,
+  Ban,
+  X,
+  Check,
 } from 'lucide-react';
 import { SURVEY_CONFIG } from '../data/surveyQuestions';
 import { SpotlightCard } from './reactbits/SpotlightCard';
@@ -108,6 +112,15 @@ export function OwnerDashboard() {
 
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [actionMessage, setActionMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const [editingSub, setEditingSub] = useState<SubmissionRecord | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editAnswers, setEditAnswers] = useState<Record<string, string>>({});
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedQuestionId, setSelectedQuestionId] = useState(
@@ -213,6 +226,61 @@ export function OwnerDashboard() {
     await fetch('/api/admin/auth/logout', { method: 'POST' });
     setAnalytics(null);
     fetchAuthStatus();
+  };
+
+  const handleRevoke = async (sub: SubmissionRecord) => {
+    setActionMessage(null);
+    const res = await fetch(`/api/admin/submissions/${sub.id}/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Revoked via Owner Console' }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setActionMessage({ type: 'error', text: data.error || 'Failed to revoke response.' });
+      return;
+    }
+    setActionMessage({
+      type: 'success',
+      text: `Revoked response for ${sub.rollNumber}. They can now submit again.`,
+    });
+    fetchAnalytics();
+  };
+
+  const openEditModal = (sub: SubmissionRecord) => {
+    setEditingSub(sub);
+    setEditName(sub.respondentName || '');
+    setEditAnswers({ ...sub.answers });
+  };
+
+  const handleSaveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingSub) return;
+    setSavingEdit(true);
+    setActionMessage(null);
+    try {
+      const res = await fetch(`/api/admin/submissions/${editingSub.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          respondentName: editName.trim() || null,
+          answers: editAnswers,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionMessage({ type: 'error', text: data.error || 'Failed to save changes.' });
+        return;
+      }
+      setActionMessage({
+        type: 'success',
+        text: `Updated response for ${editingSub.rollNumber}.`,
+      });
+      setEditingSub(null);
+      fetchAnalytics();
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   // Only present active submissions (no revocation data shown)
@@ -413,6 +481,26 @@ export function OwnerDashboard() {
           </button>
         </div>
       </div>
+
+      {actionMessage && (
+        <div
+          role="status"
+          className={`mt-6 flex items-center justify-between rounded-2xl border px-4 py-3 text-sm ${
+            actionMessage.type === 'success'
+              ? 'border-[#082a1c]/20 bg-[#cdff8c]/35 text-[#082a1c]'
+              : 'border-red-300 bg-red-50 text-red-900'
+          }`}
+        >
+          <span>{actionMessage.text}</span>
+          <button
+            type="button"
+            onClick={() => setActionMessage(null)}
+            className="ml-4 font-mono text-xs underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* 4 Minimalist Summary KPI Cards */}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -701,25 +789,26 @@ export function OwnerDashboard() {
         </div>
 
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[540px] text-left text-sm">
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr className="border-b border-[#082a1c]/10 font-mono text-xs uppercase tracking-wider text-[#082a1c]/55">
                 <th className="py-3 pr-4">Roll Number</th>
                 <th className="py-3 pr-4">Name</th>
                 <th className="py-3 pr-4">Duration</th>
-                <th className="py-3 text-right">Submitted</th>
+                <th className="py-3 pr-4">Submitted</th>
+                <th className="py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#082a1c]/8">
               {loadingData && filteredSubmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-[#082a1c]/60">
+                  <td colSpan={5} className="py-8 text-center text-[#082a1c]/60">
                     Loading responses…
                   </td>
                 </tr>
               ) : filteredSubmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-[#082a1c]/60">
+                  <td colSpan={5} className="py-8 text-center text-[#082a1c]/60">
                     No responses recorded yet.
                   </td>
                 </tr>
@@ -735,8 +824,28 @@ export function OwnerDashboard() {
                     <td className="py-3.5 pr-4 font-mono text-xs text-[#082a1c]/70 tabular-nums">
                       {Math.round(sub.completionTimeMs / 1000)}s
                     </td>
-                    <td className="py-3.5 text-right font-mono text-xs text-[#082a1c]/70">
+                    <td className="py-3.5 pr-4 font-mono text-xs text-[#082a1c]/70">
                       {new Date(sub.createdAt).toLocaleString()}
+                    </td>
+                    <td className="py-3.5 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(sub)}
+                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#082a1c]/20 bg-[#f8faf7] px-3.5 py-1.5 text-xs font-semibold text-[#082a1c] transition-colors hover:bg-[#cdff8c]/50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRevoke(sub)}
+                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          Revoke
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -745,6 +854,107 @@ export function OwnerDashboard() {
           </table>
         </div>
       </div>
+
+      {/* Edit Response Modal */}
+      {editingSub && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit response for ${editingSub.rollNumber}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#082a1c]/15 bg-white p-6 shadow-2xl sm:p-8"
+          >
+            <div className="flex items-center justify-between border-b border-[#082a1c]/10 pb-4">
+              <div>
+                <span className="font-mono text-xs uppercase tracking-wider text-[#082a1c]/55">
+                  EDIT RESPONSE · {editingSub.rollNumber}
+                </span>
+                <h3 className="mt-1 text-xl font-semibold text-[#082a1c]">
+                  Update Respondent Answers
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingSub(null)}
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#082a1c]/15 text-[#082a1c] hover:bg-[#eef3ec]"
+                aria-label="Close modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="edit-respondent-name"
+                  className="block font-mono text-xs uppercase tracking-wider text-[#082a1c]/65"
+                >
+                  Respondent Name
+                </label>
+                <input
+                  id="edit-respondent-name"
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  placeholder="Optional name"
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#082a1c]/15 bg-[#f8faf7] px-3.5 py-2 text-sm text-[#082a1c] focus:border-[#082a1c] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-3 pt-2">
+                {SURVEY_CONFIG.questions.map((q) => (
+                  <div
+                    key={q.id}
+                    className="rounded-2xl border border-[#082a1c]/10 bg-[#f8faf7] p-3.5"
+                  >
+                    <label
+                      htmlFor={`edit-${q.id}`}
+                      className="block text-xs font-semibold text-[#082a1c]"
+                    >
+                      {String(q.stepNumber).padStart(2, '0')}. {q.prompt}
+                    </label>
+                    <select
+                      id={`edit-${q.id}`}
+                      value={editAnswers[q.id] || ''}
+                      onChange={(e) =>
+                        setEditAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      }
+                      className="mt-2 min-h-[40px] w-full rounded-xl border border-[#082a1c]/15 bg-white px-3 py-2 text-xs text-[#082a1c] focus:border-[#082a1c] focus:outline-none"
+                    >
+                      {q.options.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-3 border-t border-[#082a1c]/10 pt-4">
+              <button
+                type="button"
+                onClick={() => setEditingSub(null)}
+                className="min-h-[44px] cursor-pointer rounded-full border border-[#082a1c]/15 px-5 py-2 text-sm font-medium text-[#082a1c] hover:bg-[#eef3ec]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#082a1c] px-6 py-2 text-sm font-semibold text-[#cdff8c] hover:bg-[#0f3d29] disabled:opacity-60"
+              >
+                <Check className="h-4 w-4" />
+                <span>{savingEdit ? 'Saving…' : 'Save Changes'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </section>
   );
 }

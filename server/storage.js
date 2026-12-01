@@ -158,6 +158,12 @@ export function createSqliteStore(db) {
         "INSERT INTO audit_log (id, submission_id, roll_number_norm, action, reason, created_at) VALUES (?, ?, ?, 'restored', 'Restored by owner', ?)"
       ).run(auditId, id, rollNumberNorm, nowIso);
     },
+
+    async updateSubmission({ id, respondentName, answers }) {
+      db.prepare(
+        'UPDATE submissions SET respondent_name = ?, answers_json = ? WHERE id = ?'
+      ).run(respondentName, JSON.stringify(answers), id);
+    },
   };
 }
 
@@ -363,6 +369,14 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         created_at: nowIso,
       });
       if (auditErr) throw auditErr;
+    },
+
+    async updateSubmission({ id, respondentName, answers }) {
+      const { error } = await supabase
+        .from('submissions')
+        .update({ respondent_name: respondentName, answers })
+        .eq('id', id);
+      if (error) throw error;
     },
   };
 }

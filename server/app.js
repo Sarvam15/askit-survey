@@ -399,6 +399,39 @@ export function createApp({
     }
   });
 
+  // Edit a submission's name or answers
+  app.patch('/api/admin/submissions/:id', requireOwner, async (req, res, next) => {
+    try {
+      const store = await getStore();
+      const { id } = req.params;
+      const sub = await store.getSubmissionById(id);
+
+      if (!sub) {
+        return res.status(404).json({ error: 'Submission not found.' });
+      }
+
+      const { respondentName, answers } = req.body || {};
+      if (!answers || typeof answers !== 'object' || Object.keys(answers).length === 0) {
+        return res.status(400).json({ error: 'Valid answers object is required.' });
+      }
+
+      const cleanName =
+        typeof respondentName === 'string' && respondentName.trim()
+          ? respondentName.trim().slice(0, 80)
+          : null;
+
+      await store.updateSubmission({
+        id,
+        respondentName: cleanName,
+        answers,
+      });
+
+      return res.json({ id, respondentName: cleanName, answers });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // Export CSV
   app.get('/api/admin/export.csv', requireOwner, async (_req, res, next) => {
     try {
