@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
+import { Analytics } from '@vercel/analytics/react';
 import { Navbar, AppView } from './components/Navbar';
 import { OpeningCurtain } from './components/OpeningCurtain';
 import { CursorGlow } from './components/CursorGlow';
@@ -40,6 +41,7 @@ export function App() {
     <div className="min-h-screen bg-[#f8faf7] text-[#082a1c]">
       <CursorGlow />
       <OpeningCurtain onComplete={() => setCurtainDone(true)} />
+      <Analytics />
 
       {/* Page-to-page kinetic wipe transition */}
       <AnimatePresence>
