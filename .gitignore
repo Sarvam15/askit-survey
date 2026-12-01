@@ -16,7 +16,7 @@ tsconfig.tsbuildinfo
 *service-account*.json
 
 # Local databases & user data
-data
+/data
 *.db
 *.sqlite
 *.sqlite-shm
