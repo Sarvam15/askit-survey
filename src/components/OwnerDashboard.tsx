@@ -9,20 +9,23 @@ import {
   AreaChart,
   Area,
   CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
 } from 'recharts';
+import { motion } from 'framer-motion';
 import {
   ShieldAlert,
   Lock,
   LogOut,
   Download,
-  RotateCcw,
-  Ban,
   Search,
   Clock,
   Users,
-  CheckCircle2,
-  History,
+  Sparkles,
+  ShieldCheck,
   AlertTriangle,
+  TrendingUp,
 } from 'lucide-react';
 import { SURVEY_CONFIG } from '../data/surveyQuestions';
 import { SpotlightCard } from './reactbits/SpotlightCard';
@@ -37,17 +40,6 @@ interface SubmissionRecord {
   completionTimeMs: number;
   status: 'active' | 'revoked';
   createdAt: string;
-  revokedAt: string | null;
-  revocationReason: string | null;
-}
-
-interface AuditEntry {
-  id: string;
-  submissionId: string;
-  rollNumber: string;
-  action: 'revoked' | 'restored';
-  reason: string | null;
-  createdAt: string;
 }
 
 interface AnalyticsPayload {
@@ -60,7 +52,6 @@ interface AnalyticsPayload {
   questionDistributions: Record<string, Record<string, number>>;
   trends: Array<{ date: string; count: number }>;
   submissions: SubmissionRecord[];
-  auditLogs: AuditEntry[];
 }
 
 interface AuthStatus {
@@ -73,11 +64,39 @@ interface AuthStatus {
   attemptsRemaining: number;
 }
 
+const DONUT_COLORS = ['#082a1c', '#16a34a', '#4ade80', '#cdff8c'];
+
 function formatCountdown(ms: number): string {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getTopOption(
+  dist: Record<string, number> | undefined,
+  questionId: string,
+  total: number
+): { label: string; pct: number; count: number } {
+  const question = SURVEY_CONFIG.questions.find((q) => q.id === questionId);
+  if (!question || !dist || total === 0) {
+    return { label: 'No responses yet', pct: 0, count: 0 };
+  }
+  let bestOpt = question.options[0];
+  let bestCount = -1;
+  for (const opt of question.options) {
+    const c = dist[opt.id] || 0;
+    if (c > bestCount) {
+      bestCount = c;
+      bestOpt = opt;
+    }
+  }
+  const safeCount = Math.max(0, bestCount);
+  return {
+    label: bestOpt.label,
+    pct: Math.round((safeCount / total) * 100),
+    count: safeCount,
+  };
 }
 
 export function OwnerDashboard() {
@@ -89,13 +108,8 @@ export function OwnerDashboard() {
 
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [loadingData, setLoadingData] = useState(false);
-  const [actionMessage, setActionMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'revoked'>('all');
   const [selectedQuestionId, setSelectedQuestionId] = useState(
     SURVEY_CONFIG.questions[0]?.id || ''
   );
@@ -138,7 +152,6 @@ export function OwnerDashboard() {
     }
   }, [authStatus?.authenticated, fetchAnalytics]);
 
-  // Live 1-second countdown timer during 45-minute lockout
   useEffect(() => {
     if (!authStatus?.locked || countdownMs <= 0) return;
     const timer = window.setInterval(() => {
@@ -202,54 +215,49 @@ export function OwnerDashboard() {
     fetchAuthStatus();
   };
 
-  const handleRevoke = async (sub: SubmissionRecord) => {
-    setActionMessage(null);
-    const res = await fetch(`/api/admin/submissions/${sub.id}/revoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: 'Revoked via Owner Console' }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setActionMessage({ type: 'error', text: data.error || 'Failed to revoke submission.' });
-      return;
-    }
-    setActionMessage({
-      type: 'success',
-      text: `Revoked ${sub.rollNumber}. Record retained in audit history and respondent eligibility restored.`,
-    });
-    fetchAnalytics();
-  };
-
-  const handleRestore = async (sub: SubmissionRecord) => {
-    setActionMessage(null);
-    const res = await fetch(`/api/admin/submissions/${sub.id}/restore`, {
-      method: 'POST',
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setActionMessage({ type: 'error', text: data.error || 'Cannot restore submission.' });
-      return;
-    }
-    setActionMessage({
-      type: 'success',
-      text: `Restored ${sub.rollNumber} to active status.`,
-    });
-    fetchAnalytics();
-  };
+  // Only present active submissions (no revocation data shown)
+  const activeSubmissions = useMemo(
+    () => (analytics?.submissions || []).filter((s) => s.status === 'active'),
+    [analytics]
+  );
 
   const filteredSubmissions = useMemo(() => {
-    if (!analytics) return [];
     const q = searchQuery.trim().toLowerCase();
-    return analytics.submissions.filter((sub) => {
-      if (statusFilter !== 'all' && sub.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
+    if (!q) return activeSubmissions;
+    return activeSubmissions.filter(
+      (sub) =>
         sub.rollNumber.toLowerCase().includes(q) ||
         (sub.respondentName || '').toLowerCase().includes(q)
-      );
-    });
-  }, [analytics, searchQuery, statusFilter]);
+    );
+  }, [activeSubmissions, searchQuery]);
+
+  const totalActive = analytics?.summary.activeCount ?? 0;
+
+  // Derived major takeaways from the 15-question AI Usage & Privacy survey
+  const insights = useMemo(() => {
+    const dist = analytics?.questionDistributions || {};
+    const freqDist = dist['q1_ai_frequency'] || {};
+    const regularUsers =
+      (freqDist['multiple_daily'] || 0) + (freqDist['few_times_week'] || 0);
+    const regularPct = totalActive > 0 ? Math.round((regularUsers / totalActive) * 100) : 0;
+
+    const modelDist = dist['q9_model_preference'] || {};
+    const privacyFirstUsers =
+      (modelDist['local_offline'] || 0) + (modelDist['private_cloud'] || 0);
+    const privacyFirstPct =
+      totalActive > 0 ? Math.round((privacyFirstUsers / totalActive) * 100) : 0;
+
+    return {
+      regularPct,
+      privacyFirstPct,
+      topFrequency: getTopOption(dist['q1_ai_frequency'], 'q1_ai_frequency', totalActive),
+      topUseCase: getTopOption(dist['q2_primary_use'], 'q2_primary_use', totalActive),
+      topDataSharing: getTopOption(dist['q5_sensitive_data'], 'q5_sensitive_data', totalActive),
+      topPolicy: getTopOption(dist['q7_policy_awareness'], 'q7_policy_awareness', totalActive),
+      topModelSetup: getTopOption(dist['q9_model_preference'], 'q9_model_preference', totalActive),
+      topConcern: getTopOption(dist['q13_biggest_concern'], 'q13_biggest_concern', totalActive),
+    };
+  }, [analytics, totalActive]);
 
   const selectedQuestion = useMemo(
     () => SURVEY_CONFIG.questions.find((q) => q.id === selectedQuestionId),
@@ -266,6 +274,16 @@ export function OwnerDashboard() {
     }));
   }, [analytics, selectedQuestion]);
 
+  const trustDonutData = useMemo(() => {
+    const q = SURVEY_CONFIG.questions.find((item) => item.id === 'q15_overall_trust');
+    if (!q || !analytics) return [];
+    const counts = analytics.questionDistributions['q15_overall_trust'] || {};
+    return q.options.map((opt) => ({
+      name: opt.label,
+      value: counts[opt.id] || 0,
+    }));
+  }, [analytics]);
+
   // Passcode Gate View
   if (!authStatus?.authenticated) {
     const isLocked = Boolean(authStatus?.locked && countdownMs > 0);
@@ -278,10 +296,10 @@ export function OwnerDashboard() {
             RESTRICTED OWNER ACCESS
           </div>
 
-          <h1 className="mt-5 text-3xl font-semibold tracking-tight">Owner Analytics Gate</h1>
+          <h1 className="mt-5 text-3xl font-semibold tracking-tight">Owner Console</h1>
           <p className="mt-2 text-sm text-white/70">
-            Enter your owner passcode to inspect response distributions, manage revocations, and
-            export verified CSV records.
+            Enter your passcode to view AI Usage &amp; Privacy survey insights and export
+            responses.
           </p>
 
           {isLocked ? (
@@ -368,18 +386,18 @@ export function OwnerDashboard() {
       {/* Header */}
       <div className="flex flex-col gap-4 border-b border-[#082a1c]/10 pb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="font-mono text-xs font-medium uppercase tracking-widest text-[#082a1c]/60">
-            OWNER ANALYTICS CONSOLE
+          <span className="font-mono text-xs font-medium uppercase tracking-widest text-[#082a1c]/55">
+            ASKIT · OWNER CONSOLE
           </span>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#082a1c]">
-            Cohort Pulse Telemetry
+            AI Usage &amp; Privacy Insights
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <a
             href="/api/admin/export.csv"
-            className="btn-wipe-dark inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#082a1c]/20 bg-white px-5 py-2 text-sm font-semibold text-[#082a1c]"
+            className="btn-wipe-dark inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#082a1c]/20 bg-white px-5 py-2 text-sm font-semibold text-[#082a1c] transition-transform duration-300 hover:-translate-y-0.5"
           >
             <Download className="h-4 w-4" />
             <span>Export CSV</span>
@@ -388,7 +406,7 @@ export function OwnerDashboard() {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#082a1c] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0f3d29]"
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#082a1c] px-5 py-2 text-sm font-semibold text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#0f3d29]"
           >
             <LogOut className="h-4 w-4" />
             <span>Lock Session</span>
@@ -396,92 +414,147 @@ export function OwnerDashboard() {
         </div>
       </div>
 
-      {actionMessage && (
-        <div
-          role="status"
-          className={`mt-6 flex items-center justify-between rounded-2xl border px-4 py-3 text-sm ${
-            actionMessage.type === 'success'
-              ? 'border-[#082a1c]/20 bg-[#cdff8c]/35 text-[#082a1c]'
-              : 'border-red-300 bg-red-50 text-red-900'
-          }`}
-        >
-          <span>{actionMessage.text}</span>
-          <button
-            type="button"
-            onClick={() => setActionMessage(null)}
-            className="ml-4 font-mono text-xs underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Summary Bento Metrics */}
+      {/* 4 Minimalist Summary KPI Cards */}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <SpotlightCard className="rounded-3xl bg-[#082a1c] p-6 text-white shadow-md">
-          <div className="flex items-center justify-between text-white/70">
-            <span className="font-mono text-xs uppercase tracking-wider">Active Submissions</span>
-            <CheckCircle2 className="h-4 w-4 text-[#cdff8c]" />
-          </div>
-          <div
-            data-testid="metric-active-count"
-            className="mt-3 text-4xl font-semibold tracking-tight text-[#cdff8c] tabular-nums"
-          >
-            {analytics?.summary.activeCount ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-white/60">Counted in live distributions</div>
-        </SpotlightCard>
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+        >
+          <SpotlightCard className="rounded-3xl bg-[#082a1c] p-6 text-white shadow-md">
+            <div className="flex items-center justify-between text-white/70">
+              <span className="font-mono text-xs uppercase tracking-wider">Total Responses</span>
+              <Users className="h-4 w-4 text-[#cdff8c]" />
+            </div>
+            <div
+              data-testid="metric-active-count"
+              className="mt-3 text-4xl font-semibold tracking-tight text-[#cdff8c] tabular-nums"
+            >
+              {totalActive}
+            </div>
+            <div className="mt-1 text-xs text-white/60">Verified submissions</div>
+          </SpotlightCard>
+        </motion.div>
 
-        <SpotlightCard className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
-          <div className="flex items-center justify-between text-[#082a1c]/65">
-            <span className="font-mono text-xs uppercase tracking-wider">Revoked Records</span>
-            <Ban className="h-4 w-4 text-[#082a1c]" />
-          </div>
-          <div
-            data-testid="metric-revoked-count"
-            className="mt-3 text-4xl font-semibold tracking-tight text-[#082a1c] tabular-nums"
-          >
-            {analytics?.summary.revokedCount ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-[#082a1c]/55">Excluded from active stats</div>
-        </SpotlightCard>
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: 0.06 }}
+        >
+          <SpotlightCard className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between text-[#082a1c]/65">
+              <span className="font-mono text-xs uppercase tracking-wider">Frequent AI Users</span>
+              <Sparkles className="h-4 w-4 text-[#16a34a]" />
+            </div>
+            <div className="mt-3 text-4xl font-semibold tracking-tight text-[#082a1c] tabular-nums">
+              {insights.regularPct}%
+            </div>
+            <div className="mt-1 text-xs text-[#082a1c]/55">Daily or weekly usage</div>
+          </SpotlightCard>
+        </motion.div>
 
-        <SpotlightCard className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
-          <div className="flex items-center justify-between text-[#082a1c]/65">
-            <span className="font-mono text-xs uppercase tracking-wider">Avg Completion</span>
-            <Clock className="h-4 w-4 text-[#082a1c]" />
-          </div>
-          <div className="mt-3 text-4xl font-semibold tracking-tight text-[#082a1c] tabular-nums">
-            {analytics?.summary.avgCompletionTimeMs
-              ? `${Math.round(analytics.summary.avgCompletionTimeMs / 1000)}s`
-              : '0s'}
-          </div>
-          <div className="mt-1 text-xs text-[#082a1c]/55">Across active respondents</div>
-        </SpotlightCard>
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: 0.12 }}
+        >
+          <SpotlightCard className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between text-[#082a1c]/65">
+              <span className="font-mono text-xs uppercase tracking-wider">Privacy-First</span>
+              <ShieldCheck className="h-4 w-4 text-[#16a34a]" />
+            </div>
+            <div className="mt-3 text-4xl font-semibold tracking-tight text-[#082a1c] tabular-nums">
+              {insights.privacyFirstPct}%
+            </div>
+            <div className="mt-1 text-xs text-[#082a1c]/55">Prefer local or zero-retention</div>
+          </SpotlightCard>
+        </motion.div>
 
-        <SpotlightCard className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
-          <div className="flex items-center justify-between text-[#082a1c]/65">
-            <span className="font-mono text-xs uppercase tracking-wider">Total History</span>
-            <Users className="h-4 w-4 text-[#082a1c]" />
-          </div>
-          <div className="mt-3 text-4xl font-semibold tracking-tight text-[#082a1c] tabular-nums">
-            {analytics?.summary.totalRecords ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-[#082a1c]/55">Active + retained revocations</div>
-        </SpotlightCard>
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: 0.18 }}
+        >
+          <SpotlightCard className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between text-[#082a1c]/65">
+              <span className="font-mono text-xs uppercase tracking-wider">Avg Completion</span>
+              <Clock className="h-4 w-4 text-[#082a1c]" />
+            </div>
+            <div className="mt-3 text-4xl font-semibold tracking-tight text-[#082a1c] tabular-nums">
+              {analytics?.summary.avgCompletionTimeMs
+                ? `${Math.round(analytics.summary.avgCompletionTimeMs / 1000)}s`
+                : '0s'}
+            </div>
+            <div className="mt-1 text-xs text-[#082a1c]/55">Across all 15 questions</div>
+          </SpotlightCard>
+        </motion.div>
       </div>
 
-      {/* Charts Grid */}
+      {/* Key Findings Summary — Major Points Incurred from Survey */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.15 }}
+        className="mt-8 rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs sm:p-7"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <span className="font-mono text-xs uppercase tracking-wider text-[#082a1c]/55">
+              EXECUTIVE SUMMARY
+            </span>
+            <h2 className="mt-1 text-xl font-semibold text-[#082a1c]">
+              Major Takeaways from the Survey
+            </h2>
+          </div>
+          <TrendingUp className="h-5 w-5 text-[#16a34a]" />
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            { title: 'Top Usage Cadence', item: insights.topFrequency },
+            { title: 'Primary Use Case', item: insights.topUseCase },
+            { title: 'Data Sharing Comfort', item: insights.topDataSharing },
+            { title: 'Training Opt-Out Awareness', item: insights.topPolicy },
+            { title: 'Preferred Sensitive Setup', item: insights.topModelSetup },
+            { title: 'Biggest AI Concern', item: insights.topConcern },
+          ].map((point) => (
+            <div
+              key={point.title}
+              className="rounded-2xl border border-[#082a1c]/10 bg-[#f8faf7] p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#082a1c]/25 hover:bg-white"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[#082a1c]/60">
+                  {point.title}
+                </span>
+                <span className="rounded-full bg-[#cdff8c] px-2.5 py-0.5 font-mono text-xs font-bold text-[#082a1c] tabular-nums">
+                  {point.item.pct}%
+                </span>
+              </div>
+              <div className="mt-2 text-sm font-semibold text-[#082a1c]">
+                {point.item.label}
+              </div>
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#082a1c]/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#082a1c] to-[#22c55e] transition-all duration-700"
+                  style={{ width: `${point.item.pct}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+
+      {/* Animated Charts Grid */}
       <div className="mt-8 grid gap-6 lg:grid-cols-12">
-        {/* Per-Question Distribution */}
+        {/* Per-Question Distribution BarChart */}
         <div className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs lg:col-span-7">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-[#082a1c]">
-                Response Distribution by Question
+                Response Breakdown by Question
               </h2>
               <p className="text-xs text-[#082a1c]/60">
-                Active submissions only
+                Inspect any of the 15 AI Usage &amp; Privacy questions
               </p>
             </div>
             <select
@@ -492,7 +565,7 @@ export function OwnerDashboard() {
             >
               {SURVEY_CONFIG.questions.map((q) => (
                 <option key={q.id} value={q.id}>
-                  0{q.stepNumber}. {q.category}
+                  {String(q.stepNumber).padStart(2, '0')}. {q.category}
                 </option>
               ))}
             </select>
@@ -511,99 +584,143 @@ export function OwnerDashboard() {
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="count" fill="#082a1c" radius={[8, 8, 0, 0]} />
+                <Bar
+                  dataKey="count"
+                  fill="#082a1c"
+                  radius={[10, 10, 0, 0]}
+                  animationDuration={750}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Submission Trend */}
+        {/* Overall Privacy Trust Donut */}
         <div className="rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs lg:col-span-5">
-          <h2 className="text-lg font-semibold text-[#082a1c]">Daily Submission Trend</h2>
-          <p className="text-xs text-[#082a1c]/60">Active responses over time</p>
+          <h2 className="text-lg font-semibold text-[#082a1c]">Overall AI Privacy Trust</h2>
+          <p className="text-xs text-[#082a1c]/60">Distribution for Question 15</p>
 
-          <div className="mt-6 h-64 w-full">
+          <div className="mt-4 h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={analytics?.trends || []}
-                margin={{ top: 8, right: 12, left: -16, bottom: 8 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(8,42,28,0.08)" />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#082a1c' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#082a1c' }} />
-                <Tooltip />
-                <Area
-                  type="monotone"
-                  dataKey="count"
-                  stroke="#082a1c"
-                  strokeWidth={2.5}
-                  fill="#cdff8c"
-                  fillOpacity={0.55}
+              <PieChart>
+                <Pie
+                  data={trustDonutData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={52}
+                  outerRadius={80}
+                  paddingAngle={4}
+                  animationDuration={800}
+                >
+                  {trustDonutData.map((entry, idx) => (
+                    <Cell
+                      key={entry.name}
+                      fill={DONUT_COLORS[idx % DONUT_COLORS.length]}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: 12,
+                    border: '1px solid rgba(8,42,28,0.15)',
+                    fontSize: 12,
+                  }}
                 />
-              </AreaChart>
+              </PieChart>
             </ResponsiveContainer>
+          </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+            {trustDonutData.map((item, idx) => (
+              <div key={item.name} className="flex items-center gap-2 text-[#082a1c]/80">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: DONUT_COLORS[idx % DONUT_COLORS.length] }}
+                />
+                <span className="truncate">{item.name}</span>
+                <span className="ml-auto font-mono font-semibold tabular-nums">
+                  {item.value}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* Submissions Table */}
+      {/* Daily Submission Trend */}
+      <div className="mt-6 rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
+        <h2 className="text-lg font-semibold text-[#082a1c]">Daily Submission Trend</h2>
+        <p className="text-xs text-[#082a1c]/60">Verified responses collected over time</p>
+
+        <div className="mt-6 h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={analytics?.trends || []}
+              margin={{ top: 8, right: 16, left: -16, bottom: 8 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(8,42,28,0.08)" />
+              <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#082a1c' }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#082a1c' }} />
+              <Tooltip />
+              <Area
+                type="monotone"
+                dataKey="count"
+                stroke="#082a1c"
+                strokeWidth={2.5}
+                fill="#cdff8c"
+                fillOpacity={0.55}
+                animationDuration={850}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Clean Respondent Log Table (No Revocation Controls/Data) */}
       <div className="mt-8 rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-[#082a1c]">Respondent Submissions</h2>
+            <h2 className="text-lg font-semibold text-[#082a1c]">Submitted Respondents</h2>
             <p className="text-xs text-[#082a1c]/60">
-              Search by Roll Number or Name, revoke active entries, or restore revoked records.
+              Search by Roll Number or Name
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#082a1c]/45" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search roll number…"
-                className="min-h-[44px] rounded-xl border border-[#082a1c]/15 bg-[#f8faf7] pl-9 pr-3 text-sm text-[#082a1c] focus:border-[#082a1c] focus:outline-none"
-              />
-            </div>
-
-            <select
-              aria-label="Filter submissions by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'revoked')}
-              className="min-h-[44px] rounded-xl border border-[#082a1c]/15 bg-[#f8faf7] px-3 py-2 text-sm text-[#082a1c] focus:border-[#082a1c] focus:outline-none"
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active Only</option>
-              <option value="revoked">Revoked Only</option>
-            </select>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#082a1c]/45" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search roll number…"
+              className="min-h-[44px] w-full rounded-xl border border-[#082a1c]/15 bg-[#f8faf7] pl-9 pr-3 text-sm text-[#082a1c] focus:border-[#082a1c] focus:outline-none sm:w-64"
+            />
           </div>
         </div>
 
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-sm">
+          <table className="w-full min-w-[540px] text-left text-sm">
             <thead>
               <tr className="border-b border-[#082a1c]/10 font-mono text-xs uppercase tracking-wider text-[#082a1c]/55">
                 <th className="py-3 pr-4">Roll Number</th>
                 <th className="py-3 pr-4">Name</th>
-                <th className="py-3 pr-4">Status</th>
                 <th className="py-3 pr-4">Duration</th>
-                <th className="py-3 pr-4">Submitted</th>
-                <th className="py-3 text-right">Actions</th>
+                <th className="py-3 text-right">Submitted</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#082a1c]/8">
               {loadingData && filteredSubmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-[#082a1c]/60">
-                    Loading submissions…
+                  <td colSpan={4} className="py-8 text-center text-[#082a1c]/60">
+                    Loading responses…
                   </td>
                 </tr>
               ) : filteredSubmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-[#082a1c]/60">
-                    No submissions match the current filter.
+                  <td colSpan={4} className="py-8 text-center text-[#082a1c]/60">
+                    No responses recorded yet.
                   </td>
                 </tr>
               ) : (
@@ -615,89 +732,17 @@ export function OwnerDashboard() {
                     <td className="py-3.5 pr-4 text-[#082a1c]/80">
                       {sub.respondentName || '—'}
                     </td>
-                    <td className="py-3.5 pr-4">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 font-mono text-xs font-medium ${
-                          sub.status === 'active'
-                            ? 'bg-[#cdff8c] text-[#082a1c]'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {sub.status}
-                      </span>
-                    </td>
                     <td className="py-3.5 pr-4 font-mono text-xs text-[#082a1c]/70 tabular-nums">
                       {Math.round(sub.completionTimeMs / 1000)}s
                     </td>
-                    <td className="py-3.5 pr-4 font-mono text-xs text-[#082a1c]/70">
+                    <td className="py-3.5 text-right font-mono text-xs text-[#082a1c]/70">
                       {new Date(sub.createdAt).toLocaleString()}
-                    </td>
-                    <td className="py-3.5 text-right">
-                      {sub.status === 'active' ? (
-                        <button
-                          type="button"
-                          onClick={() => handleRevoke(sub)}
-                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100"
-                        >
-                          <Ban className="h-3.5 w-3.5" />
-                          Revoke
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleRestore(sub)}
-                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#082a1c]/20 bg-[#eef3ec] px-3.5 py-1.5 text-xs font-semibold text-[#082a1c] hover:bg-[#cdff8c]/50"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Restore
-                        </button>
-                      )}
                     </td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      {/* Revocation Audit Log */}
-      <div className="mt-8 rounded-3xl border border-[#082a1c]/12 bg-white p-6 shadow-xs">
-        <div className="flex items-center gap-2">
-          <History className="h-5 w-5 text-[#082a1c]" />
-          <h2 className="text-lg font-semibold text-[#082a1c]">Revocation &amp; Restoration Audit Log</h2>
-        </div>
-
-        <div className="mt-4 space-y-2">
-          {!analytics || analytics.auditLogs.length === 0 ? (
-            <p className="text-sm text-[#082a1c]/55">No revocation or restoration events recorded yet.</p>
-          ) : (
-            analytics.auditLogs.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#082a1c]/8 bg-[#f8faf7] px-4 py-3 text-xs"
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 font-mono font-semibold uppercase ${
-                      entry.action === 'revoked'
-                        ? 'bg-red-100 text-red-800'
-                        : 'bg-[#cdff8c] text-[#082a1c]'
-                    }`}
-                  >
-                    {entry.action}
-                  </span>
-                  <span className="font-mono font-semibold text-[#082a1c]">
-                    {entry.rollNumber}
-                  </span>
-                  <span className="text-[#082a1c]/70">{entry.reason}</span>
-                </div>
-                <span className="font-mono text-[#082a1c]/55">
-                  {new Date(entry.createdAt).toLocaleString()}
-                </span>
-              </div>
-            ))
-          )}
         </div>
       </div>
     </section>
